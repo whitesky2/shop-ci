@@ -1,0 +1,44 @@
+# CI 워크플로: PR 을 열거나 main 에 push 할 때마다 쇼핑몰 서비스를 키 없이 검사합니다
+# GitHub 는 저장소 맨 위의 .github/workflows 폴더에 있는 워크플로만 읽어 실행합니다
+# 배우는 것: 언제 실행할지(on), 어떤 작업(jobs)을 어떤 단계(steps)로 실행할지 YAML 로 적기
+# 직접 하기: 실행할 때 적기(TODO 3), 세 검사를 step 으로 더하기(TODO 4)
+name: CI
+
+# TODO 3: 언제 실행할지 적습니다. PR 을 열거나 PR 에 새 commit 을 올릴 때, 그리고 main 에 push 할 때입니다
+# 이벤트 이름: pull_request, push. 이름 뒤에 : 을 붙입니다. push 만 그 아래에 branches: [브랜치 이름] 을 적습니다
+# 들여쓰기: 이벤트 이름은 2칸, branches 는 4칸입니다
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read  # 저장소의 코드를 읽기만 합니다
+
+jobs:
+  check:  # job 의 이름. PR 화면과 Rulesets 의 필수 검사에 이 이름이 보입니다
+    runs-on: ubuntu-24.04  # 러너(GitHub 가 빌려주는 새 컴퓨터)의 운영체제
+    timeout-minutes: 15  # 15분이 지나면 멈춥니다
+    steps:
+      - name: 저장소 받기
+        uses: actions/checkout@v7  # uses: 다른 사람이 만들어 공개한 액션(step 에서 재사용하는 프로그램)을 실행합니다
+
+      - name: uv 설치
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"  # 설치할 uv 의 버전
+
+      - name: 의존성 설치
+        run: uv sync --locked  # run: 명령을 실행합니다. uv.lock 에 적힌 버전 그대로 설치합니다
+
+      # TODO 4: 세 검사를 step 셋으로 적습니다. 이름은 ruff, mypy, pytest 입니다. 명령은 docs/1_service_test.md 05절 표의 CI 칸에 있습니다
+      # 형식: 위의 "의존성 설치" 처럼 - name: 줄과 run: 줄을 적고, 들여쓰기도 똑같이 맞춥니다
+      # ruff 의 두 명령은 && 로 이어 한 줄에 적습니다. 앞의 명령이 통과하면 뒤의 명령을 실행합니다
+      # 앞의 step 이 실패하면 뒤의 step 은 실행하지 않습니다
+      - name: ruff
+        run: uv run ruff check && uv run ruff format --check  # 린트와 포맷. --check 고치지 않고 확인만
+      
+      - name: mypy
+        run: uv run mypy app
+      
+      - name: pytest
+        run: uv run pytest

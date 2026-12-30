@@ -1,0 +1,222 @@
+# 쇼핑몰 서비스에 보낼 요청입니다. 서버를 켠 뒤 요청 위의 Send Request 를 누릅니다.
+
+@host = http://127.0.0.1:8000
+# "# @name login" 은 요청에 붙인 이름입니다. 로그인 요청을 보내면 REST Client 가 응답을 기억하고, 그 안의 token 을 아래 변수에 넣습니다
+# VS Code 를 다시 열었으면 로그인 요청부터 다시 보냅니다
+@token = {{login.response.body.$.token}}
+@adminToken = {{adminLogin.response.body.$.token}}
+
+### ========== 완성된 기능 ==========
+### 서비스 상태: 200
+GET {{host}}/health
+
+### 회원 가입: 200, 한 번 더 보내면 409
+POST {{host}}/signup
+Content-Type: application/json
+
+{
+  "login_id": "student",
+  "password": "student1234",
+  "name": "김영수"
+}
+
+### 짧은 비밀번호로 가입: 422
+POST {{host}}/signup
+Content-Type: application/json
+
+{
+  "login_id": "student2",
+  "password": "1234",
+  "name": "박영희"
+}
+
+### 고객 로그인: 200, 응답에 token 이 오는지 보기
+# @name login
+POST {{host}}/login
+Content-Type: application/json
+
+{
+  "login_id": "hong",
+  "password": "hong1234"
+}
+
+### 받은 토큰으로 내 정보 보기: 200, 홍길동
+GET {{host}}/me
+Authorization: Bearer {{token}}
+
+### 토큰 없이 내 정보 보기: 401
+GET {{host}}/me
+
+### 틀린 비밀번호: 401, 토큰이 오지 않음
+POST {{host}}/login
+Content-Type: application/json
+
+{
+  "login_id": "hong",
+  "password": "wrong"
+}
+
+### 관리자 로그인: 200, 응답에 token 이 오는지 보기
+# @name adminLogin
+POST {{host}}/login
+Content-Type: application/json
+
+{
+  "login_id": "admin",
+  "password": "admin1234"
+}
+
+### 의자 1쪽: 200
+GET {{host}}/products?category=의자&page=1
+
+### 없는 분류: 422
+GET {{host}}/products?category=자동차
+
+### 주문하기: 200
+POST {{host}}/orders
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "product_number": 1,
+  "quantity": 1
+}
+
+### 재고보다 많은 주문: 409
+POST {{host}}/orders
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "product_number": 8,
+  "quantity": 10
+}
+
+### 없는 상품 주문: 404
+POST {{host}}/orders
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "product_number": 999,
+  "quantity": 1
+}
+
+### 내 주문: 200
+GET {{host}}/orders
+Authorization: Bearer {{token}}
+
+### 관리자의 재고 채우기: 200
+POST {{host}}/admin/products/5/stock
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "quantity": 10
+}
+
+### 고객의 토큰으로 재고 채우기: 403
+POST {{host}}/admin/products/5/stock
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "quantity": 10
+}
+
+### 주문 취소하기: 200, 한 번 더 보내면 404
+POST {{host}}/orders/5/cancel
+Authorization: Bearer {{token}}
+
+### 상품 추천 상담: 200, question_type 이 "상품 추천" 인지 보기
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "재고가 있는 조명을 추천해 줘",
+  "conversation_id": "first"
+}
+
+### 앞 대화에 이어 묻기: 200, conversation_id 가 같음
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "그중에서 재고가 가장 많은 것은?",
+  "conversation_id": "first"
+}
+
+### 주문 문의 상담: 200, question_type 이 "주문 문의" 인지 보기
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "내가 주문한 상품 알려 줘",
+  "conversation_id": "second"
+}
+
+### 상담원 연결: 200, question_type 이 "상담원 연결" 인지 보기
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "제품이 깨져서 왔어요. 직원과 이야기하고 싶어요",
+  "conversation_id": "third"
+}
+
+### 빈 질문: 422
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "   ",
+  "conversation_id": "first"
+}
+
+### ========== 실시간 상담: 위의 고객 로그인 요청을 먼저 보냅니다 ==========
+# Send Request 는 응답이 끝난 뒤 이벤트를 한꺼번에 보여 줍니다. 여기서는 상태 코드와 이벤트의 순서를 봅니다
+# 이벤트가 하나씩 오는 것은 화면의 상담 탭에서 봅니다
+
+### 상품 추천: 200, status 둘, token 여러 개, done 순서
+POST {{host}}/chat/stream
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "재고가 있는 의자를 추천해 줘",
+  "conversation_id": "fourth"
+}
+
+### 상담원 연결: 200, status 하나, token 하나, done 순서
+POST {{host}}/chat/stream
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "상담원 연결해 주세요",
+  "conversation_id": "fourth"
+}
+
+### 토큰 없이 보내기: 401
+POST {{host}}/chat/stream
+Content-Type: application/json
+
+{
+  "question": "재고가 있는 의자를 추천해 줘",
+  "conversation_id": "fourth"
+}
+
+### 빈 질문: 422
+POST {{host}}/chat/stream
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "question": "   ",
+  "conversation_id": "fourth"
+}

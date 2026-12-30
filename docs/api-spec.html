@@ -1,0 +1,155 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>쇼핑몰 실시간 상담 서비스 API 명세</title><style>
+:root{--ink:#20263b;--muted:#59647a;--line:#dce2ec}*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#f4f6fa;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Malgun Gothic",sans-serif}
+main{max-width:1080px;margin:auto;padding:36px 22px 80px}h1{font-size:2.2rem;line-height:1.25;margin:0 0 20px}h2{font-size:1.5rem;margin:0}h3{font-size:1.1rem;margin:0}
+nav,.common,.card{background:#fff;border:1px solid var(--line);border-radius:14px}nav{padding:18px 22px;margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px}
+nav a{padding:8px 14px;border-radius:9px;background:#eef1ff;color:#3340a0;text-decoration:none;font-weight:700}.common{padding:16px 24px}.common ul{margin:0;padding-left:20px}
+section{margin-top:38px;scroll-margin-top:20px}.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}.muted{color:var(--muted)}
+.card{padding:20px 22px;margin:12px 0}.todo{border:2px solid #e08a00}.badge{background:#fff1d6;color:#8a5300;border-radius:6px;padding:3px 9px;font-weight:700;font-size:.85rem;margin-left:8px}
+.end{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 14px}.method{color:#fff;font-weight:800;font-size:.82rem;padding:4px 10px;border-radius:6px}
+.GET{background:#087c68}.POST{background:#315fc1}.PATCH{background:#a15c00}.DELETE{background:#bd3d4b}code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols>div{min-width:0}.label{font-weight:700;font-size:.9rem;margin:0 0 6px}.cols p{margin:0 0 8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;border:1px solid #e6eaf1;border-radius:9px;padding:12px;margin:0;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
+.status{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}.status table{border-collapse:collapse}.status td{padding:2px 14px 2px 0;vertical-align:top}.status td:first-child{font-weight:700}
+@media(max-width:680px){.cols{grid-template-columns:1fr}main{padding:22px 14px 60px}}
+</style></head><body><main><h1>쇼핑몰 실시간 상담 서비스 API 명세</h1><nav aria-label="라우터 목록"><a href="#auth">회원 3</a><a href="#products">상품 2</a><a href="#orders">주문 3</a><a href="#admin">관리자 1</a><a href="#chat">상담 2</a><a href="#health">서비스 상태 1</a><a href="#images">상품 사진 1</a></nav>
+<div class="common"><ul><li>서버 주소는 <code>http://127.0.0.1:8000</code> 이고, 요청 본문과 응답은 JSON 입니다. 사진은 JPG 파일로, 실시간 상담은 SSE 로 보냅니다</li><li>로그인이 필요한 요청은 <code>POST /login</code> 으로 받은 토큰을 헤더 <code>Authorization: Bearer 토큰</code> 에 넣어 보냅니다. 토큰은 1시간 뒤 만료됩니다</li><li>회원의 역할은 고객(<code>customer</code>)과 관리자(<code>admin</code>)입니다. 가입한 회원은 모두 고객입니다</li><li>오류 응답의 <code>detail</code> 에는 이유가 들어 있습니다. 실시간 상담을 보내는 중에 오류가 나면 <code>done</code> 이벤트 없이 응답이 끝납니다</li></ul></div>
+<section id="auth"><div class="head"><h2>회원</h2><code class="muted">app/api/auth.py</code></div>
+<article class="card"><h3>회원 가입</h3><div class="end"><span class="method POST">POST</span><code>/signup</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>본문: <code>login_id</code>(영문 소문자와 숫자 3~20자), <code>password</code>(8~50자), <code>name</code>(20자까지, 공백만 있으면 안 됨)</p><pre>POST /signup
+
+{
+  &quot;login_id&quot;: &quot;student&quot;,
+  &quot;password&quot;: &quot;student1234&quot;,
+  &quot;name&quot;: &quot;김영수&quot;
+}</pre></div><div><p class="label">응답</p><p><code>login_id</code>, <code>name</code>, <code>role</code></p><pre>{
+  &quot;login_id&quot;: &quot;student&quot;,
+  &quot;name&quot;: &quot;김영수&quot;,
+  &quot;role&quot;: &quot;customer&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>409</td><td>이미 있는 아이디</td></tr><tr><td>422</td><td>값이 비었거나 형식이 틀림</td></tr></table></div></article>
+<article class="card"><h3>로그인하고 토큰 받기</h3><div class="end"><span class="method POST">POST</span><code>/login</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>본문: <code>login_id</code>, <code>password</code></p><pre>POST /login
+
+{
+  &quot;login_id&quot;: &quot;hong&quot;,
+  &quot;password&quot;: &quot;hong1234&quot;
+}</pre></div><div><p class="label">응답</p><p><code>token</code></p><pre>{
+  &quot;token&quot;: &quot;발급된 토큰&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>아이디 또는 비밀번호가 틀림</td></tr><tr><td>422</td><td>값이 비었음</td></tr></table></div></article>
+<article class="card"><h3>내 정보 보기</h3><div class="end"><span class="method GET">GET</span><code>/me</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰</p><pre>GET /me
+Authorization: Bearer 토큰</pre></div><div><p class="label">응답</p><p><code>login_id</code>, <code>name</code>, <code>role</code></p><pre>{
+  &quot;login_id&quot;: &quot;hong&quot;,
+  &quot;name&quot;: &quot;홍길동&quot;,
+  &quot;role&quot;: &quot;customer&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr></table></div></article>
+</section>
+<section id="products"><div class="head"><h2>상품</h2><code class="muted">app/api/products.py</code></div>
+<article class="card"><h3>한 분류의 상품 목록 한 쪽 보기. 한 쪽에 6개</h3><div class="end"><span class="method GET">GET</span><code>/products</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>쿼리: <code>category</code>(의자, 소파, 조명, 화분), <code>page</code>(기본 1, 1~1000)</p><pre>GET /products?category=의자&amp;page=1</pre></div><div><p class="label">응답</p><p><code>items</code>(<code>product_number</code>, <code>name</code>, <code>category</code>, <code>stock</code>, <code>image_url</code>), <code>page</code>, <code>total</code>, <code>total_pages</code></p><pre>{
+  &quot;items&quot;: [
+    {
+      &quot;product_number&quot;: 1,
+      &quot;name&quot;: &quot;곡선 팔걸이 1인 의자, 그레이&quot;,
+      &quot;category&quot;: &quot;의자&quot;,
+      &quot;stock&quot;: 4,
+      &quot;image_url&quot;: &quot;/images/B07F2X8K62.jpg&quot;
+    },
+    &quot;...&quot;
+  ],
+  &quot;page&quot;: 1,
+  &quot;total&quot;: 15,
+  &quot;total_pages&quot;: 3
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공. 마지막 쪽을 넘기면 <code>items</code> 가 빈 목록</td></tr><tr><td>422</td><td>분류가 없거나 틀림, <code>page</code> 가 범위를 벗어남</td></tr></table></div></article>
+<article class="card"><h3>상품 하나 보기</h3><div class="end"><span class="method GET">GET</span><code>/products/{product_number}</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>경로: <code>product_number</code></p><pre>GET /products/7</pre></div><div><p class="label">응답</p><p><code>product_number</code>, <code>name</code>, <code>category</code>, <code>stock</code>, <code>image_url</code></p><pre>{
+  &quot;product_number&quot;: 7,
+  &quot;name&quot;: &quot;유리 기둥 플로어 램프&quot;,
+  &quot;category&quot;: &quot;조명&quot;,
+  &quot;stock&quot;: 3,
+  &quot;image_url&quot;: &quot;/images/B07374SBFN.jpg&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>404</td><td>없는 상품</td></tr><tr><td>422</td><td>번호가 숫자가 아님</td></tr></table></div></article>
+</section>
+<section id="orders"><div class="head"><h2>주문</h2><code class="muted">app/api/orders.py</code></div>
+<article class="card"><h3>내 주문 목록 보기</h3><div class="end"><span class="method GET">GET</span><code>/orders</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰</p><pre>GET /orders
+Authorization: Bearer 토큰</pre></div><div><p class="label">응답</p><p>목록. <code>order_number</code>, <code>product_name</code>, <code>quantity</code>, <code>status</code>(주문 또는 취소), <code>created_at</code></p><pre>[
+  {
+    &quot;order_number&quot;: 5,
+    &quot;product_name&quot;: &quot;유리 기둥 플로어 램프&quot;,
+    &quot;quantity&quot;: 2,
+    &quot;status&quot;: &quot;주문&quot;,
+    &quot;created_at&quot;: &quot;2026-12-26 13:27:00&quot;
+  },
+  &quot;...&quot;
+]</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공. 주문이 없으면 빈 목록</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr></table></div></article>
+<article class="card"><h3>주문하기. 재고가 줄어듦</h3><div class="end"><span class="method POST">POST</span><code>/orders</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰, 본문: <code>product_number</code>, <code>quantity</code>(1~10)</p><pre>POST /orders
+Authorization: Bearer 토큰
+
+{
+  &quot;product_number&quot;: 1,
+  &quot;quantity&quot;: 1
+}</pre></div><div><p class="label">응답</p><p><code>order_number</code>, <code>product_name</code>, <code>quantity</code>, <code>status</code>, <code>created_at</code></p><pre>{
+  &quot;order_number&quot;: 6,
+  &quot;product_name&quot;: &quot;곡선 팔걸이 1인 의자, 그레이&quot;,
+  &quot;quantity&quot;: 1,
+  &quot;status&quot;: &quot;주문&quot;,
+  &quot;created_at&quot;: &quot;2026-12-28 21:55:46&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr><tr><td>404</td><td>없는 상품</td></tr><tr><td>409</td><td>재고가 모자람</td></tr><tr><td>422</td><td>수량이 범위를 벗어남</td></tr></table></div></article>
+<article class="card"><h3>내 주문 취소하기. 재고가 되돌아옴</h3><div class="end"><span class="method POST">POST</span><code>/orders/{order_number}/cancel</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰, 경로: <code>order_number</code></p><pre>POST /orders/5/cancel
+Authorization: Bearer 토큰</pre></div><div><p class="label">응답</p><p><code>order_number</code>, <code>status</code></p><pre>{
+  &quot;order_number&quot;: 5,
+  &quot;status&quot;: &quot;취소&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr><tr><td>404</td><td>없는 주문, 다른 회원의 주문, 이미 취소한 주문</td></tr><tr><td>422</td><td>번호가 숫자가 아님</td></tr></table></div></article>
+</section>
+<section id="admin"><div class="head"><h2>관리자</h2><code class="muted">app/api/admin.py</code></div>
+<article class="card"><h3>재고 채우기</h3><div class="end"><span class="method POST">POST</span><code>/admin/products/{product_number}/stock</code><span class="muted">관리자</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰, 경로: <code>product_number</code>, 본문: <code>quantity</code>(1~100)</p><pre>POST /admin/products/5/stock
+Authorization: Bearer 토큰
+
+{
+  &quot;quantity&quot;: 10
+}</pre></div><div><p class="label">응답</p><p>바뀐 상품. <code>product_number</code>, <code>name</code>, <code>category</code>, <code>stock</code>, <code>image_url</code></p><pre>{
+  &quot;product_number&quot;: 5,
+  &quot;name&quot;: &quot;인조 가죽 윙백 의자, 블랙&quot;,
+  &quot;category&quot;: &quot;의자&quot;,
+  &quot;stock&quot;: 10,
+  &quot;image_url&quot;: &quot;/images/B07DBDZ3WW.jpg&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr><tr><td>403</td><td>관리자가 아님</td></tr><tr><td>404</td><td>없는 상품</td></tr><tr><td>422</td><td>수량이 범위를 벗어남</td></tr></table></div></article>
+</section>
+<section id="chat"><div class="head"><h2>상담</h2><code class="muted">app/api/chat.py</code></div>
+<article class="card"><h3>상담 질문하고 답을 한 번에 받기</h3><div class="end"><span class="method POST">POST</span><code>/chat</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰, 본문: <code>question</code>(1~200자), <code>conversation_id</code>(1~40자. 같은 값으로 보내면 앞 대화에 이어서 답함)</p><pre>POST /chat
+Authorization: Bearer 토큰
+
+{
+  &quot;question&quot;: &quot;재고가 있는 의자를 추천해 줘&quot;,
+  &quot;conversation_id&quot;: &quot;first&quot;
+}</pre></div><div><p class="label">응답</p><p><code>answer</code>, <code>question_type</code>(상품 추천, 주문 문의, 상담원 연결)</p><pre>{
+  &quot;answer&quot;: &quot;3번 등받이가 둥근 거실 의자를 추천합니다.&quot;,
+  &quot;question_type&quot;: &quot;상품 추천&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨</td></tr><tr><td>422</td><td>질문이 비었거나 공백만 있음, 200자를 넘음, 대화 이름이 없음</td></tr></table></div></article>
+<article class="card"><h3>상담 질문하고 답을 실시간으로 받기</h3><div class="end"><span class="method POST">POST</span><code>/chat/stream</code><span class="muted">로그인한 회원</span></div><div class="cols"><div><p class="label">요청</p><p>헤더: 토큰, 본문: <code>POST /chat</code> 과 같음</p><pre>POST /chat/stream
+Authorization: Bearer 토큰
+
+{
+  &quot;question&quot;: &quot;재고가 있는 의자를 추천해 줘&quot;,
+  &quot;conversation_id&quot;: &quot;first&quot;
+}</pre></div><div><p class="label">응답</p><p>SSE 이벤트. <code>status</code> 하나 이상, <code>token</code> 하나 이상, <code>done</code> 하나 순서</p><pre>event: status
+data: {&quot;text&quot;: &quot;상품을 찾고 있습니다&quot;}
+
+event: status
+data: {&quot;text&quot;: &quot;답을 쓰고 있습니다&quot;}
+
+event: token
+data: {&quot;text&quot;: &quot;3번 &quot;}
+
+event: token
+data: {&quot;text&quot;: &quot;등받이가 &quot;}
+
+...
+
+event: done
+data: {&quot;question_type&quot;: &quot;상품 추천&quot;}</pre></div></div><div class="status"><p class="label">이벤트와 보내는 때(위에서 아래 순서)</p><table><tr><td>status</td><td><code>{&quot;text&quot;: &quot;상품을 찾고 있습니다&quot;}</code></td><td>질문 분류 노드가 끝났을 때 한 번</td></tr><tr><td>status</td><td><code>{&quot;text&quot;: &quot;답을 쓰고 있습니다&quot;}</code></td><td>찾기 노드가 끝났을 때 한 번. 상담원 연결에는 없음</td></tr><tr><td>token</td><td><code>{&quot;text&quot;: &quot;3번&quot;}</code></td><td>고객에게 보낼 글이 나올 때마다</td></tr><tr><td>done</td><td><code>{&quot;question_type&quot;: &quot;상품 추천&quot;}</code></td><td>답이 끝났을 때 한 번</td></tr></table></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>이벤트를 보내기 시작함</td></tr><tr><td>401</td><td>토큰이 없거나 틀리거나 만료됨. 이벤트를 보내기 전에 답함</td></tr><tr><td>422</td><td>질문이 비었거나 공백만 있음, 200자를 넘음, 대화 이름이 없음. 이벤트를 보내기 전에 답함</td></tr></table></div></article>
+</section>
+<section id="health"><div class="head"><h2>서비스 상태</h2><code class="muted">app/api/health.py</code></div>
+<article class="card"><h3>서비스가 켜져 있는지 보기</h3><div class="end"><span class="method GET">GET</span><code>/health</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>-</p><pre>GET /health</pre></div><div><p class="label">응답</p><p><code>status</code></p><pre>{
+  &quot;status&quot;: &quot;ok&quot;
+}</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>서비스가 켜져 있음</td></tr></table></div></article>
+</section>
+<section id="images"><div class="head"><h2>상품 사진</h2><code class="muted">app/main.py</code></div>
+<article class="card"><h3>상품 사진 받기. 응답의 <code>image_url</code> 에 적힌 주소</h3><div class="end"><span class="method GET">GET</span><code>/images/{image_file}</code><span class="muted">누구나</span></div><div class="cols"><div><p class="label">요청</p><p>경로: 사진 파일 이름</p><pre>GET /images/B07F2X8K62.jpg</pre></div><div><p class="label">응답</p><p>JPG 사진</p><pre>image/jpeg</pre></div></div><div class="status"><p class="label">상태 코드와 돌려주는 때</p><table><tr><td>200</td><td>성공</td></tr><tr><td>404</td><td>없는 사진</td></tr></table></div></article>
+</section>
+</main></body></html>
